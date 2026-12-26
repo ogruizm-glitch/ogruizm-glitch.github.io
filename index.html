@@ -93,6 +93,11 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 .chapters article.cerrado .scene img{filter:grayscale(1);opacity:.5}
 .chapters .action[aria-disabled=true]{background:#392b20;color:#efcf94;cursor:default;pointer-events:none}
 [data-rank][hidden]{display:none!important}
+</style><style>
+#ta-usuarios>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #735535}
+#ta-usuarios strong{flex:1 1 190px;overflow-wrap:anywhere}
+#ta-usuarios select{border:1px solid #987543;background:#302219;color:#fff0d4;font:inherit;border-radius:8px;padding:10px}
+#ta-admin{margin:24px 0}#ta-admin table{min-width:510px}#ta-admin .stats-table{margin-top:16px}
 </style></head>
 <body>
 <main>
@@ -142,7 +147,15 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <section id="admin-section" class="stats-panel" hidden>
 <h2>Administración privada</h2>
 <h3 class="ranking-title">Gestión de estrenos</h3><div id="estrenos"></div>
-<p id="aviso" role="status"></p><h3 class="ranking-title">Estadísticas</h3><p>El tiempo es aproximado y los accesos se cuentan al abrir cada capítulo. Solo los resultados resumidos por alias se publican en las clasificaciones.</p>
+<p id="aviso" role="status"></p><section id="ta-admin">
+<h3 class="ranking-title">Uso de los minijuegos</h3>
+<p>Totales desde la instalación, sin pruebas de administración. El tiempo activo es aproximado.</p>
+<button type="button" id="ta-actualizar">Actualizar actividad y jugadores</button>
+<div class="stats-table"><table><thead><tr><th>Actividad</th><th>Capítulo</th><th>Accesos</th><th>Tiempo activo</th></tr></thead><tbody id="ta-tabla"></tbody></table></div>
+<h3 class="ranking-title">Control de jugadores</h3>
+<p role="status" id="ta-msg"></p>
+<button type="button" id="ta-modo" hidden></button><div id="ta-usuarios"></div>
+</section><h3 class="ranking-title">Estadísticas</h3><p>El tiempo es aproximado y los accesos se cuentan al abrir cada capítulo. Solo los resultados resumidos por alias se publican en las clasificaciones.</p>
 <button type="button" id="admin-refresh">Actualizar estadísticas</button>
 <p id="admin-status" role="status"></p>
 <div class="stats-table"><table><thead><tr><th>Correo</th><th>Alias</th><th>Cap.</th><th>Accesos</th><th>Tiempo activo</th><th>Pistas</th><th>Escenario</th><th>Puntos</th><th>Progreso</th><th>Superado</th><th>Último acceso al juego</th><th>Última identificación</th><th>Fecha fin</th></tr></thead><tbody id="admin-body"></tbody></table></div>
@@ -248,7 +261,63 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     $('signed-email').textContent='';
     message(messageText,error);clearStatsPrivate();
   }
-  function show(user) {
+  let pendiente=false;
+  async function vigilar(){
+    const token=session?.token;
+    if(!token||pendiente||busy)return;
+    pendiente=true;
+    try{
+      const estado=await statsRpc('ta_acceso',{},true);
+      if(session?.token===token&&estado!=='ok'){generation++;store(null);hide(estado,true);resetAuth()}
+    }catch{if(session?.token===token){generation++;store(null);hide('No se pudo verificar el acceso. Vuelve a entrar.',true);resetAuth()}}
+    finally{pendiente=false}
+  }
+  setInterval(vigilar,10000);
+  const ta=id=>document.getElementById('ta-'+id);
+  let genTA=0;
+  function limpiarTA(){
+    genTA++;ta('usuarios').replaceChildren();ta('tabla').replaceChildren();ta('msg').textContent='';ta('modo').hidden=true
+  }
+  async function cargarTA(){
+    const t=session?.token,g=++genTA;
+    ta('msg').textContent='Consultando…';
+    try{
+      const d=await statsRpc('ta_panel',{},true);
+      if(t!==session?.token||g!==genTA)return;
+      ta('tabla').replaceChildren();ta('usuarios').replaceChildren();
+      for(const a of d.juegos){
+        const s=Number(a.segundos);
+        addCells(ta('tabla'),[a.nombre,['','I','II','III'][a.cap]||a.cap,number(a.entradas),Math.floor(s/3600)+' h '+Math.floor(s/60)%60+' min '+s%60+' s'])
+      }
+      ta('modo').hidden=false;
+      ta('modo').textContent=d.modo?'Desactivar mantenimiento':'Activar mantenimiento';
+      ta('modo').onclick=()=>cambiarTA(d.modo?'abrir':'cerrar',null,ta('modo').textContent);
+      for(const u of d.usuarios){
+        const row=document.createElement('div'),select=document.createElement('select'),btn=document.createElement('button');
+        const name=document.createElement('strong');name.textContent=u.alias+' · '+u.estado;
+        for(const [k,v] of Object.entries({expulsar:'Expulsar',hora:'Suspender 1 h',dia:'Suspender 24 h',bloquear:'Bloquear',permitir:'Desbloquear'}))select.add(new Option(v,k));
+        select.setAttribute('aria-label','Acción para '+u.alias);
+        btn.type='button';btn.textContent='Aplicar';
+        btn.onclick=()=>cambiarTA(select.value,u.id,select.selectedOptions[0].text+' · '+u.alias);
+        row.append(name,select,btn);ta('usuarios').append(row)
+      }
+      ta('msg').textContent=d.modo?'Mantenimiento activo. Solo administradores.':'Portal abierto';
+    }catch{if(g===genTA)ta('msg').textContent='No se pudo cargar el panel. Comprueba ADMIN_V02.sql y actualiza.'}
+  }
+  async function cambiarTA(accion,destino,texto){
+    if(!confirm('¿Confirmas la acción? '+texto))return;
+    const token=session?.token;
+    try{await statsRpc('ta_cambiar',{accion,destino},true);if(session?.token===token)await cargarTA()}
+    catch{ta('msg').textContent='Operación sin confirmar. Actualiza el panel.'}
+  }
+  ta('actualizar').onclick=cargarTA;
+
+  async function show(user) {
+    const actual=session?.token;
+    const permitido=await statsRpc('ta_acceso',{},true);
+    if(!actual||actual!==session?.token)return;
+    if(permitido!=='ok'){store(null);hide(permitido,true);resetAuth();return}
+
     $('signed-email').textContent='Sesión iniciada: '+(user.email||'Jugador autorizado');
     $('login').hidden=true; $('protected').hidden=false;resetAuth();openPrivateStats();
     clearTimeout(expiryTimer);
@@ -282,10 +351,10 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     if(!verify&&e.status>=500)return 'El servicio de correo no ha podido procesar la solicitud. Inténtalo más tarde.';
     return 'No se ha podido conectar con el servicio de acceso. Comprueba tu conexión e inténtalo de nuevo.';
   }
-  function acceptSession(data){
+  async function acceptSession(data){
     if(!data.access_token||!data.user||!data.user.id||!Number.isFinite(Number(data.expires_in))||Number(data.expires_in)<=0)throw new Error('Respuesta inválida');
     store({token:data.access_token,expires:Date.now()+Number(data.expires_in)*1000});
-    password.value='';code.value='';show(data.user);
+    password.value='';code.value='';await show(data.user);
   }
   function validEmail(){
     email.value=email.value.trim();
@@ -343,7 +412,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
       const data=verify?await request('/verify','POST',{email:pendingEmail,token:code.value,type:'email'}):
         await request('/token?grant_type=password','POST',{email:email.value.trim(),password:password.value});
       if(ticket!==generation)return;
-      acceptSession(data);
+      await acceptSession(data);
     }catch(e){
       if(ticket===generation){
         store(null);
@@ -366,7 +435,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
       const user=await request('/user','GET',undefined,saved.token);
       if(ticket!==generation) return;
       if(!user.id) throw new Error('Sesión inválida');
-      store(saved);show(user);
+      store(saved);await show(user);
     } catch(e) { if(ticket===generation){store(null);hide('No se pudo validar la sesión. Identifícate de nuevo.',true);} }
     finally { if(ticket===generation) setBusy(false); }
   }
@@ -500,7 +569,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
       if(session?.token===t&&g===profileGeneration)button.disabled=false;
     }
   };
-  function clearStatsPrivate(){consultar();
+  function clearStatsPrivate(){limpiarTA();consultar();
     profileGeneration++;
     statsEl('admin-section').hidden=true;statsEl('admin-body').replaceChildren();statsEl('admin-status').textContent='';
     statsEl('profile-panel').hidden=true;statsEl('alias').value='';statsEl('profile-form').hidden=true;statsEl('profile-retry').hidden=true;statsEl('profile-save').disabled=false;statsEl('profile-status').textContent='';
@@ -538,13 +607,13 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     }
     try{
       const admin=await statsRpc('to_es_admin',{},true);
-      if(session?.token===t&&g===profileGeneration&&admin===true){statsEl('admin-section').hidden=false;loadAdmin()}
+      if(session?.token===t&&g===profileGeneration&&admin===true){statsEl('admin-section').hidden=false;loadAdmin();cargarTA()}
     }catch{}
   }
 
   updateAuth();
   consultar();
-  restore();
+  restore().then(()=>{try{const m=sessionStorage.getItem('ta_fin');if(m&&!session)message(m,true);sessionStorage.removeItem('ta_fin')}catch{}});
 })();
 </script>
 </body>
