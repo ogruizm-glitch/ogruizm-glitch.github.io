@@ -88,7 +88,12 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 .stats-notice{font-size:13px}
 .stats-nav{display:inline-block;margin:12px 0}
 </style>
-</head>
+<style>
+#estrenos>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #735535}
+.chapters article.cerrado .scene img{filter:grayscale(1);opacity:.5}
+.chapters .action[aria-disabled=true]{background:#392b20;color:#efcf94;cursor:default;pointer-events:none}
+[data-rank][hidden]{display:none!important}
+</style></head>
 <body>
 <main>
 <header>
@@ -135,7 +140,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <p id="profile-status" role="status"></p>
 </section>
 <section id="admin-section" class="stats-panel" hidden>
-<h2>Administración privada</h2><p>El tiempo es aproximado y los accesos se cuentan al abrir cada capítulo. Solo los resultados resumidos por alias se publican en las clasificaciones.</p>
+<h2>Administración privada</h2>
+<h3 class="ranking-title">Gestión de estrenos</h3><div id="estrenos"></div>
+<p id="aviso" role="status"></p><h3 class="ranking-title">Estadísticas</h3><p>El tiempo es aproximado y los accesos se cuentan al abrir cada capítulo. Solo los resultados resumidos por alias se publican en las clasificaciones.</p>
 <button type="button" id="admin-refresh">Actualizar estadísticas</button>
 <p id="admin-status" role="status"></p>
 <div class="stats-table"><table><thead><tr><th>Correo</th><th>Alias</th><th>Cap.</th><th>Accesos</th><th>Tiempo activo</th><th>Pistas</th><th>Escenario</th><th>Puntos</th><th>Progreso</th><th>Superado</th><th>Último acceso al juego</th><th>Última identificación</th><th>Fecha fin</th></tr></thead><tbody id="admin-body"></tbody></table></div>
@@ -367,7 +374,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     const old=session;generation++;setBusy(false);store(null);hide('Has cerrado sesión.');resetAuth(true);
     if(old) { try { await request('/logout?scope=local','POST',undefined,old.token); } catch {} }
   });
-  window.addEventListener('pageshow',e=>{ if(e.persisted){restore();loadRank();} });
+  window.addEventListener('pageshow',e=>{ if(e.persisted){restore();consultar();} });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session&&!busy) restore();});
   // Clasificación pública: no necesita sesión. Las funciones privadas sí.
   const statsBase='https://lvquejtiuwifrmhlugyl.supabase.co/rest/v1/rpc/';
@@ -383,6 +390,52 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
       return data;
     }finally{clearTimeout(timer)}
   }
+  const enlaces=[...document.querySelectorAll('.chapters a.action')].map(a=>[a,a.href]);
+  let turno=0;
+  function pintar(datos){
+    const abiertos=datos?.abiertos||[], admin=datos?.admin===true;
+    const panel=statsEl('estrenos');panel.replaceChildren();
+    enlaces.forEach(([a,url],i)=>{
+      const n=i+1,visible=abiertos.includes(n),ok=visible||admin;
+      a.closest('article').classList.toggle('cerrado',!ok);
+      if(ok)a.href=url;else a.removeAttribute('href');
+      a.setAttribute('aria-disabled',String(!ok));
+      a.textContent=visible?'Entrar a jugar →':admin?'Probar en privado →':datos?'🔒 Próximamente':'Comprobando disponibilidad…';
+      document.querySelector('[data-rank="'+n+'"]').hidden=!visible;
+      if(!admin)return;
+      const fila=document.createElement('div'),b=document.createElement('button');
+      fila.textContent='Capítulo '+['I','II','III'][i]+' · '+(visible?'Publicado':'Bloqueado');
+      b.type='button';b.textContent=visible?'Bloquear':'Publicar';
+      b.onclick=async()=>{
+        const t=++turno;
+        panel.querySelectorAll('button').forEach(el=>el.disabled=true);
+        statsEl('aviso').textContent='Guardando…';
+        try{
+          await statsRpc('to_estrenos_cambiar',{p_cap:n,p_publicado:!visible},true);
+          if(t===turno)await consultar('Cambio guardado.');
+        }catch{if(t===turno)await consultar('No se pudo confirmar el cambio. Comprueba el estado.')}
+      };
+      fila.append(b);panel.append(fila);
+    });
+    if(datos&&rankMode!=='total'&&!abiertos.includes(Number(rankMode)))rankMode='total';
+  }
+  async function consultar(mensaje){
+    const t=++turno;
+    pintar(null);statsEl('aviso').textContent='';
+    try{
+      const estado=await statsRpc('to_estrenos_estado',{},!!session?.token);
+      if(t!==turno)return;
+      if(!Array.isArray(estado?.abiertos))throw Error();
+      pintar(estado);statsEl('aviso').textContent=typeof mensaje==='string'?mensaje:'';
+      await loadRank();
+    }catch{
+      if(t!==turno)return;
+      enlaces.forEach(([a])=>a.textContent='Sin conexión · Recarga la página');
+      statsEl('aviso').textContent=statsEl('rank-status').textContent='No se pudieron consultar los estrenos. Pulsa Actualizar.';
+      statsEl('week-alias').textContent='Sin conexión';
+    }
+  }
+
   let rankRows=[],rankMode='total',rankLoaded=false,profileGeneration=0;
   const metric=(row,name)=>rankMode==='total'?Number(row[name+'1']||0)+Number(row[name+'2']||0)+Number(row[name+'3']||0):Number(row[name+rankMode]||0);
   const number=n=>Number(n||0).toLocaleString('es-ES');
@@ -412,11 +465,11 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
   }
   async function loadRank(){
     statsEl('rank-status').textContent='Consultando clasificación…';
-    try{const rows=await statsRpc('to_clasificacion_v10');if(!Array.isArray(rows))throw new Error();rankRows=rows;rankLoaded=true;renderWeek();renderRank()}
+    try{const rows=await statsRpc('to_ranking_estrenos');if(!Array.isArray(rows))throw new Error();rankRows=rows;rankLoaded=true;renderWeek();renderRank()}
     catch{rankRows=[];rankLoaded=false;renderWeek();statsEl('rank-body').replaceChildren();statsEl('rank-status').textContent='No se pudo consultar la clasificación. Inténtalo de nuevo.'}
   }
   for(const b of document.querySelectorAll('[data-rank]'))b.onclick=()=>{rankMode=b.dataset.rank;renderRank();if(!rankLoaded)loadRank()};
-  statsEl('rank-refresh').onclick=loadRank;
+  statsEl('rank-refresh').onclick=consultar;
   function setProfileReady(ready) {
     statsEl('play-area').hidden=!ready;
     statsEl('profile-save').textContent=ready?'Actualizar alias':'Confirmar alias y jugar';
@@ -447,7 +500,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
       if(session?.token===t&&g===profileGeneration)button.disabled=false;
     }
   };
-  function clearStatsPrivate(){
+  function clearStatsPrivate(){consultar();
     profileGeneration++;
     statsEl('admin-section').hidden=true;statsEl('admin-body').replaceChildren();statsEl('admin-status').textContent='';
     statsEl('profile-panel').hidden=true;statsEl('alias').value='';statsEl('profile-form').hidden=true;statsEl('profile-retry').hidden=true;statsEl('profile-save').disabled=false;statsEl('profile-status').textContent='';
@@ -464,7 +517,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
       statsEl('admin-status').textContent=rows.length+' registros de jugador y capítulo.';
     }catch{if(session?.token===t){statsEl('admin-body').replaceChildren();statsEl('admin-status').textContent='No se pudo consultar el panel privado.'}}
   }
-  statsEl('admin-refresh').onclick=loadAdmin;
+  statsEl('admin-refresh').onclick=()=>{loadAdmin();consultar()};
   async function openPrivateStats(){
     clearStatsPrivate();const t=session?.token,g=profileGeneration;
     if(!t)return;
@@ -490,7 +543,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
   }
 
   updateAuth();
-  loadRank();
+  consultar();
   restore();
 })();
 </script>
