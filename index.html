@@ -19,7 +19,7 @@ header{padding:clamp(25px,4vw,48px) 0 0;border-bottom:1px solid #8e673a77}
 .hero h2{margin:0 0 8px;font:bold clamp(28px,4vw,44px)/1.07 Georgia,serif}
 .hero p{margin:0 0 26px;color:var(--muted);max-width:540px}
 .hero .persona{display:block;width:auto;max-width:100%;height:clamp(160px,24vw,240px);justify-self:center;object-fit:contain;object-position:bottom;filter:drop-shadow(0 10px 24px #0009)}
-.chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;position:relative;margin:0}
+.chapters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;position:relative;margin:0}
 article{overflow:hidden;border:1px solid #a87b437a;border-radius:15px;background:linear-gradient(160deg,#2c2015,#1a1410);box-shadow:0 18px 40px #0005;display:flex;flex-direction:column}
 .scene{position:relative;aspect-ratio:16/8.5;overflow:hidden;background:#2c2118}
 .scene img{width:100%;height:100%;display:block;object-fit:cover}
@@ -159,13 +159,18 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <div class="content">
 <h3>Un cadáver bajo llave</h3>
 <p>El misterio continúa. Hay que conseguir las llaves de la cocina y descubrir qué está pasando.</p>
-<!-- Al publicar y comprobar el capítulo II, sustituir el siguiente span por un enlace de clase action al juego. -->
-<span class="action unavailable" aria-disabled="true">Próximamente</span>
-</div>
-</article>
+<a class="action" href="/torrente_cap2/">Entrar a jugar <span aria-hidden="true">→</span></a>
+</div></article>
+<article>
+<div class="scene"><img src="/torrente_cap3/assets/E13.webp" alt="Masco en la cocina" width="1536" height="864"><span class="number">CAPÍTULO III</span></div>
+<div class="content">
+<h3>A oscuras en la cocina</h3>
+<p>Masco no suelta el guiso y Selene tiene un encargo. ¿Qué esconde la cocina?</p>
+<a class="action" href="/torrente_cap3/">Entrar a jugar <span aria-hidden="true">→</span></a>
+</div></article>
 </section>
 <footer class="foot">
-<details><summary>Cómo jugar y continuar una partida</summary><p>Abre el capítulo correspondiente. Desde su menú podrás comenzar o cargar una partida. Puedes guardar localmente o guardar y cargar online desde otro dispositivo. En móvil, gira la pantalla en horizontal. Pulsa atrás para volver a la agencia.</p></details>
+<details><summary>Cómo jugar y continuar una partida</summary><p>El capítulo III guarda automáticamente en tu cuenta tras la conversación inicial. Para continuar en otro dispositivo, entra con la misma cuenta y pulsa «Cargar partida». En los capítulos I y II puedes comenzar o cargar una partida. Puedes guardar localmente o guardar y cargar online desde otro dispositivo. En móvil, gira la pantalla en horizontal. Pulsa atrás para volver a la agencia.</p></details>
 <span class="footer-label">Torrente &amp; Asociados</span>
 </footer>
 </div>
@@ -175,7 +180,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <div class="detective-week"><h2 id="rank-title">Detective de la semana</h2><p id="week-alias">Consultando resultados…</p><p id="week-points" hidden></p><p class="week-rule">Puntos conseguidos durante la semana, de lunes a domingo (hora peninsular).</p></div>
 <h3 class="ranking-title">Clasificación acumulada</h3>
 <p>Clasificación pública por alias. Ordenada por puntos; incluye el tiempo activo aproximado, las pistas utilizadas y los capítulos superados.</p>
-<div class="stats-controls"><button type="button" data-rank="total" aria-pressed="true">General</button><button type="button" data-rank="1" aria-pressed="false">Capítulo I</button><button type="button" data-rank="2" aria-pressed="false">Capítulo II</button><button type="button" id="rank-refresh">Actualizar</button></div>
+<div class="stats-controls"><button type="button" data-rank="total" aria-pressed="true">General</button><button type="button" data-rank="1" aria-pressed="false">Capítulo I</button><button type="button" data-rank="2" aria-pressed="false">Capítulo II</button><button type="button" data-rank="3" aria-pressed="false">Capítulo III</button><button type="button" id="rank-refresh">Actualizar</button></div>
 <div class="stats-table"><table><thead><tr><th>Puesto</th><th>Alias</th><th>Puntos</th><th>Tiempo activo</th><th>Pistas</th><th>Superado</th></tr></thead><tbody id="rank-body"></tbody></table></div><p id="rank-status" role="status"></p>
 </section>
 </main>
@@ -362,7 +367,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     const old=session;generation++;setBusy(false);store(null);hide('Has cerrado sesión.');resetAuth(true);
     if(old) { try { await request('/logout?scope=local','POST',undefined,old.token); } catch {} }
   });
-  window.addEventListener('pageshow',e=>{ if(e.persisted) restore(); });
+  window.addEventListener('pageshow',e=>{ if(e.persisted){restore();loadRank();} });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session&&!busy) restore();});
   // Clasificación pública: no necesita sesión. Las funciones privadas sí.
   const statsBase='https://lvquejtiuwifrmhlugyl.supabase.co/rest/v1/rpc/';
@@ -379,7 +384,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     }finally{clearTimeout(timer)}
   }
   let rankRows=[],rankMode='total',rankLoaded=false,profileGeneration=0;
-  const metric=(row,name)=>rankMode==='total'?Number(row[name+'1']||0)+Number(row[name+'2']||0):Number(row[name+rankMode]||0);
+  const metric=(row,name)=>rankMode==='total'?Number(row[name+'1']||0)+Number(row[name+'2']||0)+Number(row[name+'3']||0):Number(row[name+rankMode]||0);
   const number=n=>Number(n||0).toLocaleString('es-ES');
   const duration=n=>{n=Math.max(0,Number(n)||0);return Math.floor(n/3600)+' h '+Math.floor(n%3600/60)+' m'};
   const date=s=>s?new Date(s).toLocaleString('es-ES'):'—';
@@ -399,7 +404,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
     let last=null,place=0;
     sorted.forEach((r,i)=>{
       const p=points(r);if(last!==p){place=i+1;last=p}
-      const done=rankMode==='1'?(r.completado1?'Sí':'No'):rankMode==='2'?(r.completado2?'Sí':'No'):[r.completado1?'I':null,r.completado2?'II':null].filter(Boolean).join(' y ')||'—';
+      const done=rankMode==='total'?(['I','II','III'].filter((_,i)=>r['completado'+(i+1)]).join(', ')||'—'):(r['completado'+rankMode]?'Sí':'No');
       addCells(body,[place,String(r.alias),number(p),duration(metric(r,'segundos')),number(metric(r,'pistas')),done]);
     });
     statsEl('rank-status').textContent=rankLoaded?(sorted.length?'':'Todavía no hay resultados publicados para esta clasificación.'):'';
@@ -407,7 +412,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
   }
   async function loadRank(){
     statsEl('rank-status').textContent='Consultando clasificación…';
-    try{const rows=await statsRpc('to_clasificacion_publica');if(!Array.isArray(rows))throw new Error();rankRows=rows;rankLoaded=true;renderWeek();renderRank()}
+    try{const rows=await statsRpc('to_clasificacion_v10');if(!Array.isArray(rows))throw new Error();rankRows=rows;rankLoaded=true;renderWeek();renderRank()}
     catch{rankRows=[];rankLoaded=false;renderWeek();statsEl('rank-body').replaceChildren();statsEl('rank-status').textContent='No se pudo consultar la clasificación. Inténtalo de nuevo.'}
   }
   for(const b of document.querySelectorAll('[data-rank]'))b.onclick=()=>{rankMode=b.dataset.rank;renderRank();if(!rankLoaded)loadRank()};
@@ -452,7 +457,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
   async function loadAdmin(){
     const t=session?.token;statsEl('admin-status').textContent='Consultando estadísticas…';
     try{
-      const rows=await statsRpc('to_panel_admin',{},true);
+      const rows=await statsRpc('to_panel_admin_v10',{},true);
       if(session?.token!==t||!Array.isArray(rows))return;
       const body=statsEl('admin-body');body.replaceChildren();
       for(const r of rows)addCells(body,[r.correo,r.alias||'—',r.capitulo,number(r.accesos),duration(r.segundos),number(r.pistas),r.escenario||'—',number(r.puntos),number(r.progreso)+' %',r.completado?'Sí':'No',date(r.ultimo),date(r.ultimo_login),date(r.fecha_fin)]);
