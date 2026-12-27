@@ -110,7 +110,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <section id="login" class="auth-panel" aria-labelledby="access-title">
 <h2 id="access-title">Acceso de jugadores</h2>
 <p id="access-description">Introduce tu correo y recibe un código de acceso. No necesitas crear una contraseña.</p>
-<p class="stats-notice">Para jugar debes elegir un alias público. La clasificación muestra tu alias, puntos, tiempo aproximado, pistas y capítulos superados. Tu correo y los detalles de actividad solo los puede consultar la administración.</p><form id="login-form">
+<p class="stats-notice">Para jugar debes elegir un alias público. La clasificación muestra tu alias, puntos, tiempo aproximado, pistas y capítulos superados. En el minijuego OnlyFans del capítulo II se registran por cuenta los accesos, el tiempo activo y el gasto en moneda ficticia. Solo la administración puede consultar estos datos y tu correo.</p><form id="login-form">
 <label for="email">Correo electrónico</label>
 <input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
 <div id="password-fields" hidden>
@@ -152,6 +152,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <p>Totales desde la instalación, sin pruebas de administración. El tiempo activo es aproximado.</p>
 <button type="button" id="ta-actualizar">Actualizar actividad y jugadores</button>
 <div class="stats-table"><table><thead><tr><th>Actividad</th><th>Capítulo</th><th>Accesos</th><th>Tiempo activo</th></tr></thead><tbody id="ta-tabla"></tbody></table></div>
+<h3 class="ranking-title">OnlyFans · Capítulo II</h3>
+<p>Desde la instalación del parche. Se excluyen las pruebas de administración. Los importes son ficticios e incluyen la suscripción.</p>
+<div class="stats-table"><table><thead><tr><th>Alias</th><th>Accesos</th><th>Tiempo activo</th><th>Gasto ficticio</th></tr></thead><tbody id="ta-ofrows"></tbody></table></div><p role="status" id="ta-ofmsg"></p>
 <h3 class="ranking-title">Control de jugadores</h3>
 <p role="status" id="ta-msg"></p>
 <button type="button" id="ta-modo" hidden></button><div id="ta-usuarios"></div>
@@ -306,10 +309,25 @@ async function galeria(nueva){
  }catch{if(id===ticketG)av.textContent='No se pudo abrir la galería. Comprueba GALERIA.sql.'}
 }
 ta('ver').onclick=()=>galeria(true);mas.onclick=()=>galeria(false);
-  function limpiarTA(){limpiarGaleria();
+  let ofTicket=0;
+function borrarOF(){ofTicket++;ta('ofrows').replaceChildren();ta('ofmsg').textContent=''}
+async function cargarOF(){
+ borrarOF();const t=ofTicket;
+ ta('ofmsg').textContent='Consultando…';
+ try{
+ const rows=await statsRpc('ta_of_panel',{},true);
+ if(t!==ofTicket)return;
+ let n=0,s=0,g=0;
+ const fila=(alias,a,b,c)=>addCells(ta('ofrows'),[alias,number(a),Math.floor(b/3600)+' h '+Math.floor(b/60)%60+' min '+b%60+' s',number(c)+' €']);
+ for(const r of rows){fila(r.alias,r.accesos,r.segundos,r.euros);n+=r.accesos;s+=r.segundos;g+=r.euros}
+ if(rows.length)fila('Total',n,s,g);
+ ta('ofmsg').textContent=rows.length?'Jugadores registrados en el minijuego · '+rows.length:'Todavía no hay actividad registrada desde la actualización.'
+ }catch{if(t===ofTicket)ta('ofmsg').textContent='No se pudieron consultar los datos. Comprueba ONLYFANS.sql.'}
+}
+function limpiarTA(){borrarOF();limpiarGaleria();
     genTA++;ta('usuarios').replaceChildren();ta('tabla').replaceChildren();ta('msg').textContent='';ta('modo').hidden=true
   }
-  async function cargarTA(){
+  async function cargarTA(){cargarOF();
     const t=session?.token,g=++genTA;
     ta('msg').textContent='Consultando…';
     try{
