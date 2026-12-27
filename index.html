@@ -147,7 +147,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
 <section id="admin-section" class="stats-panel" hidden>
 <h2>Administración privada</h2>
 <h3 class="ranking-title">Gestión de estrenos</h3><div id="estrenos"></div>
-<p id="aviso" role="status"></p><section id="ta-admin">
+<p id="aviso" role="status"></p><h3 class="ranking-title">Galería de José</h3><button id="ta-ver">Ver o actualizar dibujos</button><p id="ta-aviso"></p><div id="ta-obras" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px"></div><button hidden id="ta-mas">Ver más</button><dialog id="ta-zoom" style="background:#20140d;border:1px solid gold"><button>Cerrar</button><img style="display:block;max-width:85vw;max-height:72vh"></dialog><section id="ta-admin">
 <h3 class="ranking-title">Uso de los minijuegos</h3>
 <p>Totales desde la instalación, sin pruebas de administración. El tiempo activo es aproximado.</p>
 <button type="button" id="ta-actualizar">Actualizar actividad y jugadores</button>
@@ -275,7 +275,38 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4ad;outline-offse
   setInterval(vigilar,10000);
   const ta=id=>document.getElementById('ta-'+id);
   let genTA=0;
-  function limpiarTA(){
+const obras=ta('obras'),zoom=ta('zoom'),mas=ta('mas'),av=ta('aviso');
+let ticketG=0,ultimoG=null;
+function limpiarGaleria(){
+ ticketG++;ultimoG=null;obras.replaceChildren();mas.hidden=true;av.textContent='';zoom.close();zoom.querySelector('img').removeAttribute('src')
+}
+zoom.querySelector('button').onclick=()=>zoom.close();
+async function galeria(nueva){
+ if(nueva)limpiarGaleria();
+ const id=++ticketG;mas.hidden=true;av.textContent='Consultando galería…';
+ try{
+ const lista=await statsRpc('ta_jose_v1',{op:'lista',valor:ultimoG},true);
+ if(id!==ticketG)return;
+ for(const o of lista){
+ const card=document.createElement('article');
+ card.innerHTML='<button aria-label="Ampliar dibujo"><img style="display:block;width:100%" alt="Dibujo de José"></button><p></p><a style="color:#ffdc95">Descargar</a> <button>Eliminar</button>';
+ const img=card.querySelector('img'),a=card.querySelector('a');
+ img.src='data:image/jpeg;base64,'+o.foto;
+ card.firstChild.onclick=()=>{zoom.querySelector('img').src=img.src;zoom.showModal()};
+ card.querySelector('p').textContent=(o.alias||'Detective')+' · '+new Date(o.fecha).toLocaleString('es-ES',{timeZone:'Europe/Madrid'});
+ a.href=img.src;a.download='Jose_'+o.id+'.jpg';
+ card.lastChild.onclick=async()=>{
+ if(!confirm('¿Eliminar este dibujo definitivamente?'))return;
+ try{await statsRpc('ta_jose_v1',{op:'borrar',valor:String(o.id)},true);card.remove();if(!obras.children.length)galeria(true)}
+ catch{av.textContent='No se pudo confirmar la eliminación.'}
+ };
+ obras.append(card);ultimoG=String(o.id)
+ }
+ mas.hidden=lista.length<6;av.textContent=obras.children.length?'Pulsa una imagen para ampliarla.':'Todavía no hay dibujos compartidos.'
+ }catch{if(id===ticketG)av.textContent='No se pudo abrir la galería. Comprueba GALERIA.sql.'}
+}
+ta('ver').onclick=()=>galeria(true);mas.onclick=()=>galeria(false);
+  function limpiarTA(){limpiarGaleria();
     genTA++;ta('usuarios').replaceChildren();ta('tabla').replaceChildren();ta('msg').textContent='';ta('modo').hidden=true
   }
   async function cargarTA(){
